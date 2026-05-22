@@ -1,0 +1,54 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  
+  --color-brand-primary: #F1502F; /* Rust/Engine Red */
+  --color-brand-blue: #3b82f6;
+  --color-brand-green: #22c55e;
+  --color-bg-dark: #0A0A0C;
+  --color-bg-card: #14161B;
+  --color-border-slate: #1e293b; /* slate-800 */
+}
+
+@layer base {
+  body {
+    @apply bg-bg-dark text-slate-300 font-sans antialiased;
+  }
+}
+
+.bento-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border-slate);
+  border-radius: 1rem; /* 16px */
+  padding: 1.25rem; /* 20px */
+  overflow: hidden;
+  transition-property: all;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 300ms;
+}
+
+.bento-card-interactive {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border-slate);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  overflow: hidden;
+  transition-property: all;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 300ms;
+}
+
+.bento-card-interactive:hover {
+  border-color: color-mix(in srgb, var(--color-brand-primary) 50%, transparent);
+  box-shadow: 0 0 15px rgba(241, 80, 47, 0.1);
+}
+
+.cyber-grid {
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 50px 50px;
+}

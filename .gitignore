@@ -1,0 +1,15 @@
+/engine_rust/target/
+/target/
+*.db
+
+/node_modules/
+.env
+
+# Build output
+/dist/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log

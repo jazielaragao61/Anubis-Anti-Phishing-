@@ -1,0 +1,12 @@
+{
+  "name": "Anubis - Anti-Phishing Intelligence",
+  "description": "Plataforma avançada de monitoramento e detecção de phishing com análise de IA e visão computacional.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "AI Analysis",
+    "Real-time Monitoring",
+    "Visual Threat Detection"
+  ]
+}
