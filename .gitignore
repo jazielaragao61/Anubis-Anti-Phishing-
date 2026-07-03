@@ -1,6 +1,7 @@
 /engine_rust/target/
 /target/
 *.db
+.tmp_vision/
 
 /node_modules/
 .env

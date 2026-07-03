@@ -3,13 +3,41 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "main": "electron-main.js",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
+    "electron:start": "cross-env NODE_ENV=development electron .",
+    "build:react": "vite build",
+    "build:server": "tsc server.ts --outDir dist-server --esModuleInterop",
+    "build:rust": "cd engine_rust && cargo build --release",
+    "build:linux": "npm run build:react && npm run build:server && npm run build:rust && electron-builder --linux",
+    "build:win": "npm run build:react && npm run build:server && npm run build:rust && electron-builder --win",
     "preview": "vite preview",
-    "clean": "rm -rf dist",
+    "clean": "rm -rf dist dist-server",
     "lint": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "build": {
+    "appId": "com.anubis.engine",
+    "productName": "Anubis Security Engine",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-server/**/*",
+      "electron-main.js",
+      "package.json",
+      "engine_rust/target/release/anubis_engine",
+      "engine_rust/target/release/anubis_engine.exe",
+      "engine_rust/anubis.db"
+    ],
+    "linux": {
+      "target": ["AppImage", "deb"]
+    },
+    "win": {
+      "target": ["nsis", "portable"]
+    }
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
@@ -25,6 +53,7 @@
     "motion": "^12.23.24",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-router-dom": "^7.17.0",
     "recharts": "^3.8.1",
     "tailwind-merge": "^3.5.0",
     "vite": "^6.2.0"
@@ -37,12 +66,17 @@
     "@types/node": "^22.14.0",
     "@types/supertest": "^7.2.0",
     "autoprefixer": "^10.4.21",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "^41.7.1",
+    "electron-builder": "^26.15.3",
     "jsdom": "^29.1.0",
     "supertest": "^7.2.2",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
-    "vitest": "^4.1.5"
+    "vitest": "^4.1.5",
+    "wait-on": "^9.0.10"
   }
 }

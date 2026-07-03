@@ -136,36 +136,120 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
             
+            if let Ok(mailboxes) = session.list(None, Some("*")) {
+                println!("Listando pastas disponíveis no seu Gmail:");
+                for mbox in mailboxes.iter() {
+                    println!(" - Pasta: {}", mbox.name());
+                }
+            }
+
             if let Err(e) = session.select("INBOX") {
                 println!("Erro selecionando INBOX para {}: {}", user.email, e);
                 let _ = session.logout();
                 continue;
             }
             
-            if let Ok(messages) = session.search("UNSEEN") {
-                for seq_num in messages.iter() {
-                    if let Ok(fetch_res) = session.fetch(seq_num.to_string(), "RFC822") {
-                        if let Some(msg) = fetch_res.iter().next() {
-                            let body: &[u8] = msg.body().unwrap_or_default();
-                            let result = analyze_email(body, "sender@example.com", Arc::clone(&config), None).await;
+                let mut config_data = db::load_config(&conn).unwrap();
+                let config = Arc::new(config_data);
+
+                if let Ok(messages) = session.search("UNSEEN") {
+                    for seq_num in messages.iter() {
+                        if let Ok(fetch_res) = session.fetch(seq_num.to_string(), "RFC822") {
+                            if let Some(msg) = fetch_res.iter().next() {
+                                let body: &[u8] = msg.body().unwrap_or_default();
+                                
+                                // Parse sender
+                                let parsed = mailparse::parse_mail(body).unwrap();
+                                let mut sender_email = String::from("unknown");
+                                for header in parsed.get_headers() {
+                                    if header.get_key().to_lowercase() == "from" {
+                                        sender_email = header.get_value();
+                                    }
+                                }
+
+                                let result = analyze_email(body, &sender_email, Arc::clone(&config), None).await;
                             
-                            if result.is_threat {
-                                println!("SECURITY ALERT: Phishing detected! Score: {}", result.score);
+                            // ═══ VISION ENGINE: Análise Automática de Imagens do E-mail ═══
+                            let mut has_suspicious_image = false;
+                            let mut vision_alerts: Vec<String> = Vec::new();
+                            
+                            // Extrair assunto do e-mail para contexto
+                            let mut email_subject = String::from("(sem assunto)");
+                            for header in parsed.get_headers() {
+                                if header.get_key().to_lowercase() == "subject" {
+                                    email_subject = header.get_value();
+                                }
+                            }
+                            
+                            // Extrair e analisar todas as imagens do e-mail
+                            let image_results = vision::analyze_email_images(&parsed);
+                            
+                            if !image_results.is_empty() {
+                                println!("[VISION] {} imagem(ns) encontrada(s) no e-mail de {}", image_results.len(), sender_email);
+                                
+                                for (img_name, vision_result) in &image_results {
+                                    let action = if vision_result.is_suspicious {
+                                        has_suspicious_image = true;
+                                        vision_alerts.push(format!(
+                                            "⚠ Imagem suspeita '{}': score={}, tags={:?}",
+                                            img_name, vision_result.vision_score, vision_result.tags
+                                        ));
+                                        db::increment_stat(&conn, "phish_image_detected");
+                                        println!("[VISION] ALERTA: Imagem '{}' é SUSPEITA (score: {:.0})", img_name, vision_result.vision_score);
+                                        "quarantined"
+                                    } else {
+                                        println!("[VISION] Imagem '{}' está LIMPA (score: {:.0})", img_name, vision_result.vision_score);
+                                        "none"
+                                    };
+                                    
+                                    // Salvar resultado no banco de dados para o frontend
+                                    db::insert_image_alert(
+                                        &conn,
+                                        &sender_email,
+                                        &email_subject,
+                                        img_name,
+                                        vision_result.vision_score,
+                                        vision_result.confidence,
+                                        &vision_result.tags,
+                                        vision_result.is_suspicious,
+                                        action,
+                                    );
+                                }
+                            }
+                            
+                            // Decisão final: ameaça por texto OU por imagem
+                            let is_final_threat = result.is_threat || has_suspicious_image;
+
+                            if is_final_threat {
+                                if has_suspicious_image && !result.is_threat {
+                                    println!("SECURITY ALERT: Phishing via IMAGEM detectado no e-mail de {}!", sender_email);
+                                    println!("  O texto do e-mail parecia limpo, mas as imagens são suspeitas.");
+                                } else if has_suspicious_image && result.is_threat {
+                                    println!("SECURITY ALERT: Phishing DUPLO detectado! Texto E imagens suspeitos! Score texto: {}", result.score);
+                                } else {
+                                    println!("SECURITY ALERT: Phishing detectado via texto! Score: {}", result.score);
+                                }
+                                
                                 db::increment_stat(&conn, "phish_detected");
                                 
-                                for alert in result.alerts {
+                                for alert in &result.alerts {
                                     println!(" - {}", alert);
+                                }
+                                for va in &vision_alerts {
+                                    println!(" - {}", va);
                                 }
                                 
                                 let seq_str = seq_num.to_string();
-                                let trash_folder = std::env::var("TRASH_FOLDER").unwrap_or_else(|_| "\"[Gmail]/Trash\"".to_string());
+                                let _trash_folder = std::env::var("TRASH_FOLDER").unwrap_or_else(|_| "\"[Gmail]/Trash\"".to_string());
                                 
-                                println!("Movendo email suspeito para a lixeira...");
+                                println!("Tentando mover email suspeito para a lixeira...");
                                 
-                                if session.copy(&seq_str, &trash_folder).is_err() {
-                                    let _ = session.copy(&seq_str, "Trash");
-                                    let _ = session.copy(&seq_str, "Lixeira");
-                                    let _ = session.copy(&seq_str, "Deleted Items");
+                                if let Err(e1) = session.copy(&seq_str, "[Gmail]/Lixeira") {
+                                    println!("Falha ao mover para Lixeira pt-br: {}", e1);
+                                    if let Err(e2) = session.copy(&seq_str, "[Gmail]/Trash") {
+                                        println!("Falha ao mover para Trash en-us: {}", e2);
+                                        let _ = session.copy(&seq_str, "[Gmail]/Spam");
+                                    }
                                 }
                                 
                                 if let Err(e) = session.store(&seq_str, "+FLAGS (\\Deleted)") {
@@ -177,7 +261,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 let _ = session.expunge();
                                 println!("Ameaça isolada com sucesso. Email movido para a lixeira.");
                             } else {
-                                println!("Email verificado. Limpo.");
+                                println!("Email verificado. Limpo. (Score: {}) | Triggers: {:?} | Imagens: {} (todas seguras)", 
+                                    result.score, result.triggers, image_results.len());
                             }
                         }
                     }

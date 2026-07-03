@@ -3,14 +3,27 @@ use std::collections::HashMap;
 use crate::detector::DetectorConfig;
 
 pub fn init_db() -> SqlResult<Connection> {
-    // Aponta para o anubis.db na raiz do projeto
-    let conn = Connection::open("../anubis.db")?;
+    // Aponta para o anubis.db na pasta do motor_rust
+    let conn = Connection::open("anubis.db")?;
     
     // Cria tabelas essenciais para o Rust caso o Node.js ainda não tenha criado
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS spam_keywords (palavra TEXT PRIMARY KEY, peso INTEGER);
          CREATE TABLE IF NOT EXISTS configuracoes (chave TEXT PRIMARY KEY, valor TEXT);
-         CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, auth_type TEXT, encrypted_token TEXT, iv TEXT, password TEXT);"
+         CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, auth_type TEXT, encrypted_token TEXT, iv TEXT, password TEXT);
+         CREATE TABLE IF NOT EXISTS email_image_alerts (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             sender_email TEXT NOT NULL,
+             subject TEXT DEFAULT '',
+             image_filename TEXT NOT NULL,
+             vision_score REAL NOT NULL DEFAULT 0,
+             confidence REAL NOT NULL DEFAULT 0,
+             tags TEXT,
+             is_suspicious INTEGER NOT NULL DEFAULT 0,
+             action_taken TEXT DEFAULT 'none',
+             created_at TEXT DEFAULT (datetime('now')),
+             dismissed INTEGER NOT NULL DEFAULT 0
+         );"
     )?;
     
     Ok(conn)
@@ -117,3 +130,33 @@ pub fn increment_stat(conn: &Connection, key: &str) {
         [key],
     );
 }
+
+/// Salva um alerta de imagem suspeita detectada em um e-mail
+pub fn insert_image_alert(
+    conn: &Connection,
+    sender_email: &str,
+    subject: &str,
+    image_filename: &str,
+    vision_score: f32,
+    confidence: f32,
+    tags: &[String],
+    is_suspicious: bool,
+    action_taken: &str,
+) {
+    let tags_json = serde_json::to_string(tags).unwrap_or_else(|_| "[]".to_string());
+    let _ = conn.execute(
+        "INSERT INTO email_image_alerts (sender_email, subject, image_filename, vision_score, confidence, tags, is_suspicious, action_taken)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        rusqlite::params![
+            sender_email,
+            subject,
+            image_filename,
+            vision_score,
+            confidence,
+            tags_json,
+            is_suspicious as i32,
+            action_taken,
+        ],
+    );
+}
+

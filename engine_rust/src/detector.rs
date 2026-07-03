@@ -38,10 +38,21 @@ pub async fn analyze_email(
     let mut alerts = Vec::new();
 
     let parsed = parse_mail(raw_body).expect("Failed to parse email");
-    let body_text = extract_full_text(&parsed).to_lowercase();
+    
+    // Extrai o Assunto
+    let mut subject = String::new();
+    for header in parsed.get_headers() {
+        if header.get_key().to_lowercase() == "subject" {
+            subject = header.get_value();
+        }
+    }
+    
+    // Junta Assunto + Corpo do E-mail
+    let body_text = format!("{} {}", subject, extract_full_text(&parsed)).to_lowercase();
 
     // 0. Sender Blacklist Check
-    if config.blacklist_emails.iter().any(|bad| from.contains(bad)) {
+    let from_lower = from.to_lowercase();
+    if config.blacklist_emails.iter().any(|bad| from_lower.contains(&bad.to_lowercase())) {
         alerts.push(format!("[BLACKLIST] Suspicious sender: {}", from));
         score += config.peso_maximo; // Instant threat
     }
