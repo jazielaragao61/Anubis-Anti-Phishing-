@@ -1,4 +1,4 @@
-# Anubis Security Engine v2.0 (Self-Hosted)
+# Anubis Security Engine v2.0 
 
 ## Visão Geral
 
